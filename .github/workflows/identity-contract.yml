@@ -49,7 +49,7 @@ jobs:
           cache: false
       - name: Verify exact patched Go toolchain
         run: test "$(go env GOVERSION)" = go1.27.4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: pip
