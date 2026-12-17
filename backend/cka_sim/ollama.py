@@ -4,24 +4,14 @@ from urllib.parse import urlsplit
 import httpx
 from .models import Scenario
 
-SYSTEM = """You design ORIGINAL Kubernetes CKA practice labs.
-Return ONLY a valid JSON object following the exact provided schema.
-Never include commands, YAML, Kubernetes manifests, URLs, credentials, scripts or grading logic.
-deployment_scale: replicas must differ, selectors equal.
-service_selector: selectors must differ, replicas equal.
-Namespace must start with cka-. All object names must be DNS labels.
-Story in Spanish, short, neutral, realistic and without a solution.
-"""
-
-
-class GenerationError(RuntimeError):
-    pass
+from .generation_contract import (
+    GenerationError, SYSTEM, read_response, require_generated_type, validate_generated_scenario,
+)
 
 
 def generate(*, model: str, scenario_type: str = "deployment_scale",
              base_url: str | None = None, transport: httpx.BaseTransport | None = None) -> Scenario:
-    if scenario_type not in ("deployment_scale", "service_selector"):
-        raise ValueError("Unsupported scenario type")
+    require_generated_type(scenario_type)
     if not model or len(model) > 120:
         raise ValueError("Invalid model")
     url = (base_url or os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")).rstrip("/")
@@ -37,12 +27,11 @@ def generate(*, model: str, scenario_type: str = "deployment_scale",
         "options": {"temperature": 0.6},
     }
     try:
-        with httpx.Client(timeout=120, transport=transport, trust_env=False) as client:
-            response = client.post(url + "/api/generate", json=payload)
-            response.raise_for_status()
-            scenario = Scenario.model_validate_json(response.json()["response"])
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-        raise GenerationError(f"Ollama response rejected: {exc}") from exc
-    if scenario.scenario_type != scenario_type:
-        raise GenerationError("Ollama returned another scenario type")
-    return scenario
+        with httpx.Client(timeout=120, transport=transport, trust_env=False,
+                          follow_redirects=False) as client:
+            with client.stream("POST", url + "/api/generate", json=payload,
+                               headers={"Accept-Encoding": "identity"}) as response:
+                envelope = read_response(response)
+        return validate_generated_scenario(envelope["response"], scenario_type)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, RecursionError):
+        raise GenerationError("Ollama request or schema validation failed") from None

@@ -5,7 +5,8 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from cka_sim import providers, workers_ai
+from cka_sim import ollama, providers, workers_ai
+from cka_sim.generation_contract import MAX_RESPONSE_BYTES
 from cka_sim.catalog import save_generated
 from cka_sim.models import Scenario
 from cka_sim.ollama import GenerationError
@@ -121,3 +122,48 @@ def test_workers_ai_does_not_enable_new_scenario_types():
     with pytest.raises(ValueError, match="Unsupported"):
         workers_ai.generate(account_id=ACCOUNT, api_token=TOKEN,
                             scenario_type="deployment_resources")
+
+
+def _generate_with_transport(provider, transport):
+    if provider == "ollama":
+        return ollama.generate(model="test", transport=transport)
+    return workers_ai.generate(account_id=ACCOUNT, api_token=TOKEN, transport=transport)
+
+
+@pytest.mark.parametrize("provider", ["ollama", "workers-ai"])
+def test_provider_stops_reading_oversized_stream(provider):
+    class LargeBody(httpx.SyncByteStream):
+        chunks = 0
+        closed = False
+
+        def __iter__(self):
+            for _ in range(100):
+                self.chunks += 1
+                yield b"x" * 8192
+
+        def close(self):
+            self.closed = True
+
+    body = LargeBody()
+
+    def handler(request):
+        assert request.headers["Accept-Encoding"] == "identity"
+        return httpx.Response(200, stream=body)
+
+    with pytest.raises(GenerationError, match="size limit"):
+        _generate_with_transport(provider, httpx.MockTransport(handler))
+    assert body.chunks == MAX_RESPONSE_BYTES // 8192 + 1
+    assert body.closed
+
+
+@pytest.mark.parametrize("provider", ["ollama", "workers-ai"])
+def test_provider_validation_error_does_not_echo_model_text(provider):
+    invalid = json.dumps({"story": "PRIVATE_MODEL_TEXT"})
+    envelope = {"response": invalid} if provider == "ollama" else {
+        "success": True, "result": {"response": invalid}
+    }
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=envelope))
+    with pytest.raises(GenerationError) as exc:
+        _generate_with_transport(provider, transport)
+    assert "PRIVATE_MODEL_TEXT" not in str(exc.value)
+    assert exc.value.__suppress_context__
