@@ -46,12 +46,19 @@ def environment():
 def source():
     # Content identity also works for a source export and uncommitted local edits.
     digest=hashlib.sha1()
-    for folder in ['backend/cka_sim','go','frontend/src','deploy','scenarios']:
-        for path in sorted((ROOT/folder).rglob('*')):
-            if path.is_file() and not any(p in {'__pycache__','node_modules'} for p in path.parts):
-                digest.update(str(path.relative_to(ROOT)).encode()+b'\0'+path.read_bytes())
-    for name in ['frontend/package.json','frontend/local.html','frontend/vite.local.config.ts','compose.local.yml']:
-        digest.update((ROOT/name).read_bytes())
+    inputs = []
+    for folder in ['backend/cka_sim','go','frontend/src','frontend/public','deploy']:
+        inputs.extend(path for path in (ROOT/folder).rglob('*')
+                      if path.is_file() and not any(
+                          part in {'__pycache__','node_modules'} for part in path.relative_to(ROOT).parts))
+    # Only curated top-level JSON is copied into the runtime, never the quarantine.
+    inputs.extend(path for path in (ROOT/'scenarios').glob('*.json') if path.is_file())
+    inputs.extend(ROOT/name for name in [
+        'frontend/package.json','frontend/local.html','frontend/vite.local.config.ts',
+        'frontend/tsconfig.json','frontend/vite.config.ts','compose.local.yml','.dockerignore',
+    ])
+    for path in sorted(inputs):
+        digest.update(str(path.relative_to(ROOT)).encode()+b'\0'+path.read_bytes())
     return digest.hexdigest()
 
 def compose(env, *args):
