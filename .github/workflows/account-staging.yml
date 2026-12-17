@@ -2,7 +2,19 @@
 name: CKA account staging
 on:
   pull_request:
-    paths: ['backend/cka_sim/account_api.py', 'backend/cka_sim/identity*.py', 'backend/tests/test_account_api.py', 'backend/tests/test_account_private_tls.py', 'deploy/**', '.github/workflows/account-staging.yml']
+    # Match the actual image inputs and isolated test dependencies.
+    paths:
+      - '.dockerignore'
+      - 'pyproject.toml'
+      - 'backend/cka_sim/__init__.py'
+      - 'backend/cka_sim/identity*.py'
+      - 'backend/tests/test_identity_freshness.py'
+      - 'deploy/account-requirements.txt'
+      - 'backend/cka_sim/account_api.py'
+      - 'backend/tests/test_account_api.py'
+      - 'backend/tests/test_account_private_tls.py'
+      - 'deploy/Dockerfile.account'
+      - '.github/workflows/account-staging.yml'
   push:
     branches: [main]
   workflow_dispatch:

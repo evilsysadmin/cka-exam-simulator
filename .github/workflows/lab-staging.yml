@@ -2,7 +2,35 @@
 name: CKA restricted lab staging
 on:
   pull_request:
-    paths: ['backend/cka_sim/lab*.py','backend/cka_sim/leased_kube.py','backend/cka_sim/lease_process.py','backend/cka_sim/candidate_kubectl.py','backend/cka_sim/candidate_filters.py','backend/cka_sim/nano_sandbox.py','backend/cka_sim/identity*.py','backend/tests/test_lab_api.py','backend/tests/test_lab_editor.py','deploy/**','go/**','scripts/check_lab_image_boot.py','scripts/check_nano_image.py','.github/workflows/lab-staging.yml']
+    # Match the actual image inputs and isolated test dependencies.
+    paths:
+      - '.dockerignore'
+      - 'pyproject.toml'
+      - 'backend/cka_sim/__init__.py'
+      - 'backend/cka_sim/identity*.py'
+      - 'backend/tests/test_identity_freshness.py'
+      - 'deploy/account-requirements.txt'
+      - 'backend/cka_sim/models.py'
+      - 'backend/cka_sim/catalog.py'
+      - 'backend/cka_sim/render.py'
+      - 'backend/cka_sim/grading.py'
+      - 'backend/cka_sim/lab*.py'
+      - 'backend/cka_sim/leased_kube.py'
+      - 'backend/cka_sim/lease_process.py'
+      - 'backend/cka_sim/candidate_kubectl.py'
+      - 'backend/cka_sim/candidate_filters.py'
+      - 'backend/cka_sim/nano_sandbox.py'
+      - 'backend/tests/test_lab_api.py'
+      - 'backend/tests/test_candidate_kubectl.py'
+      - 'backend/tests/test_leased_kube.py'
+      - 'backend/tests/test_lab_editor.py'
+      - 'deploy/Dockerfile.lab'
+      - 'deploy/lab-requirements.txt'
+      - 'go/**'
+      - 'scenarios/*.json'
+      - 'scripts/check_lab_image_boot.py'
+      - 'scripts/check_nano_image.py'
+      - '.github/workflows/lab-staging.yml'
   push:
     branches: [main]
   workflow_dispatch:
