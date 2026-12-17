@@ -6,7 +6,9 @@ import re
 import httpx
 
 from .models import Scenario
-from .ollama import GenerationError, SYSTEM
+from .generation_contract import (
+    GenerationError, SYSTEM, read_response, require_generated_type, validate_generated_scenario,
+)
 
 # Only models documented to support Workers AI structured JSON Mode.
 DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
@@ -25,8 +27,7 @@ def generate(*, model: str = DEFAULT_MODEL,
 
     Credential values never enter prompts, response data, URLs, or error messages.
     """
-    if scenario_type not in ("deployment_scale", "service_selector"):
-        raise ValueError("Unsupported scenario type")
+    require_generated_type(scenario_type)
     if model not in SUPPORTED_MODELS:
         raise GenerationError("Workers AI model is not in the JSON Mode allowlist")
     account = account_id if account_id is not None else os.getenv("CLOUDFLARE_ACCOUNT_ID", "")
@@ -53,14 +54,12 @@ def generate(*, model: str = DEFAULT_MODEL,
     try:
         with httpx.Client(timeout=60, transport=transport, trust_env=False,
                           follow_redirects=False) as client:
-            response = client.post(url, json=payload, headers={
+            with client.stream("POST", url, json=payload, headers={
                 "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
-            })
-            response.raise_for_status()
-            if len(response.content) > 65_536:
-                raise GenerationError("Workers AI response exceeds size limit")
-            envelope = response.json()
+                "Accept-Encoding": "identity",
+            }) as response:
+                envelope = read_response(response)
         if not isinstance(envelope, dict) or envelope.get("success") is not True:
             raise GenerationError("Workers AI returned a failed response")
         result = envelope.get("result")
@@ -69,12 +68,7 @@ def generate(*, model: str = DEFAULT_MODEL,
         raw = result.get("response")
         if isinstance(raw, dict):
             raw = json.dumps(raw, ensure_ascii=False)
-        if not isinstance(raw, str):
-            raise GenerationError("Workers AI result is not structured JSON")
-        scenario = Scenario.model_validate_json(raw)
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        return validate_generated_scenario(raw, scenario_type)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, RecursionError):
         # Avoid leaking provider response bodies and authorization headers.
         raise GenerationError("Workers AI request or schema validation failed") from None
-    if scenario.scenario_type != scenario_type:
-        raise GenerationError("Workers AI returned another scenario type")
-    return scenario
