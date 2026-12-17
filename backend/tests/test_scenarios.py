@@ -261,3 +261,24 @@ def test_proposal_digest_rejects_oversized_and_nonregular_inputs(tmp_path):
     path.symlink_to(outside)
     with pytest.raises(ValueError, match="symlink"):
         proposal_digest(path)
+
+
+def test_curated_bank_rejects_duplicate_namespaces(bank, tmp_path):
+    first = bank["scale-payment-api"]
+    (tmp_path / f"{first.slug}.json").write_text(first.model_dump_json())
+    duplicate = {**first.model_dump(mode="json"), "slug": "duplicate-lab"}
+    (tmp_path / "duplicate-lab.json").write_text(json.dumps(duplicate))
+    with pytest.raises(ValueError, match="namespace"):
+        load_bank(tmp_path)
+
+
+def test_curated_bank_rejects_empty_missing_and_symlinked_entries(bank, tmp_path):
+    with pytest.raises(ValueError, match="empty"):
+        load_bank(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        load_bank(tmp_path / "missing")
+    outside = tmp_path / "outside.txt"
+    outside.write_text(bank["scale-payment-api"].model_dump_json())
+    (tmp_path / "scale-payment-api.json").symlink_to(outside)
+    with pytest.raises(ValueError, match="regular"):
+        load_bank(tmp_path)

@@ -140,3 +140,17 @@ def test_audit_hash_is_bound_to_the_validated_snapshot(monkeypatch, tmp_path):
     assert row["status"] == "accepted"
     assert row["sha256"] == sha256(original).hexdigest()
     assert row["sha256"] != sha256(path.read_bytes()).hexdigest()
+
+
+def test_audit_rejects_manually_added_duplicate_namespace(tmp_path):
+    directory = tmp_path / "generated"
+    first = proposed()
+    save_generated(first, directory)
+    second = proposed(slug="fresh-b", namespace=first.namespace,
+                      story="Restore capacity after a separate maintenance window.")
+    # Bypass the generator's collision guard, as with a manually dropped file.
+    (directory / "fresh-b.yaml").write_text(second.model_dump_json())
+    result = audit_proposals(directory)
+    assert result["passed"] is False
+    assert result["accepted"] == 1
+    assert result["entries"][1]["reason"] == "duplicate-namespace"
