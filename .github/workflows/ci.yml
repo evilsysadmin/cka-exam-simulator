@@ -130,20 +130,23 @@ jobs:
       # Install until a generated package-lock is committed; then move to npm ci.
       - run: npm install --no-audit --no-fund
         working-directory: frontend
-      - run: npm run build
+      - name: Typecheck all frontend variants once
+        run: npm run typecheck
         working-directory: frontend
-      - run: npm run build:public
+      - run: npm run bundle
+        working-directory: frontend
+      - run: npm run bundle:public
         working-directory: frontend
       - run: npm run test:public
         working-directory: frontend
 
       - run: npm run test:account
         working-directory: frontend
-      - run: npm run build:account-staging
+      - run: npm run bundle:account-staging
         working-directory: frontend
       - run: npm run test:labs
         working-directory: frontend
-      - run: npm run build:lab-staging
+      - run: npm run bundle:lab-staging
         working-directory: frontend
         env:
           VITE_BUILD_SHA: ${{ github.sha }}
