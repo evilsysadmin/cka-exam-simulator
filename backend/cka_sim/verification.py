@@ -5,12 +5,11 @@ Only a bounded, pre-audited batch may run against the dedicated kind context.
 """
 import json
 import os
-from hashlib import sha256
 from pathlib import Path
 import tempfile
 from typing import Callable
 
-from .catalog import PROPOSALS, load_proposal_with_digest
+from .catalog import PROPOSALS, load_proposal_with_digest, proposal_digest
 from .models import Scenario
 from .quality import audit_proposals
 
@@ -71,7 +70,7 @@ def verify_batch(*, smoke: Callable[[Scenario], None], directory: Path = PROPOSA
                 raise ValueError("Input changed")
             smoke(scenario)
             # A modified file must not retain a successful verification attestation.
-            if path.is_symlink() or sha256(path.read_bytes()).hexdigest() != row["sha256"]:
+            if proposal_digest(path) != row["sha256"]:
                 raise ValueError("Input changed during Kubernetes verification")
         except Exception:
             # Never serialize Kubernetes errors or untrusted story, title, or manifests.

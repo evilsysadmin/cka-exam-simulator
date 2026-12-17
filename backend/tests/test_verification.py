@@ -4,7 +4,7 @@ from hashlib import sha256
 
 import pytest
 
-from cka_sim.catalog import PROPOSALS, load_bank, save_generated
+from cka_sim.catalog import MAX_PROPOSAL_BYTES, PROPOSALS, load_bank, save_generated
 from cka_sim.models import Scenario
 from cka_sim.verification import save_report, verify_batch
 
@@ -111,3 +111,13 @@ def test_symlink_report_path_is_never_followed(tmp_path):
     with pytest.raises(ValueError, match="symlink"):
         save_report({"passed": True}, report)
     assert outside.read_text() == "keep"
+
+
+def test_oversized_replacement_during_smoke_invalidates_success(monkeypatch, tmp_path):
+    folder = _save(monkeypatch, tmp_path, [_proposal()])
+    def enlarge(_scenario):
+        (folder / "first-lab.yaml").write_bytes(b"x" * (MAX_PROPOSAL_BYTES + 1))
+    report = verify_batch(directory=folder, smoke=enlarge)
+    assert report["passed"] is False
+    assert report["verified"] == 0
+    assert report["entries"][0]["status"] == "failed"

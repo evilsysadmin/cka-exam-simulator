@@ -1,6 +1,7 @@
 """Curated JSON bank and quarantined YAML proposals from untrusted LLMs."""
 import json
 import os
+import stat
 from hashlib import sha256
 from pathlib import Path
 
@@ -69,16 +70,31 @@ def _check_curated_collisions(s: Scenario) -> None:
             raise ValueError("Proposal collides with a curated slug or namespace")
 
 
-def load_proposal_with_digest(path: Path) -> tuple[Scenario, str]:
-    """Validate and hash the same bounded byte snapshot of a proposal."""
+def _read_proposal_snapshot(path: Path) -> bytes:
+    """Read only a bounded regular YAML file; never follow a final symlink."""
     if path.suffix != ".yaml" or path.is_symlink() or not path.is_file():
         raise ValueError("Proposal must be a regular .yaml file (not a symlink)")
-    if path.stat().st_size > MAX_PROPOSAL_BYTES:
-        raise ValueError("YAML proposal exceeds size limit")
-    with path.open("rb") as stream:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Proposal must be a regular .yaml file (not a symlink)")
+        if info.st_size > MAX_PROPOSAL_BYTES:
+            raise ValueError("YAML proposal exceeds size limit")
         snapshot = stream.read(MAX_PROPOSAL_BYTES + 1)
     if len(snapshot) > MAX_PROPOSAL_BYTES:
         raise ValueError("YAML proposal exceeds size limit")
+    return snapshot
+
+
+def proposal_digest(path: Path) -> str:
+    """Recheck exact proposal bytes without parsing or unbounded reads."""
+    return sha256(_read_proposal_snapshot(path)).hexdigest()
+
+
+def load_proposal_with_digest(path: Path) -> tuple[Scenario, str]:
+    """Validate and hash the same bounded byte snapshot of a proposal."""
+    snapshot = _read_proposal_snapshot(path)
     raw = snapshot.decode("utf-8")
     try:
         if any(isinstance(event, AliasEvent) or getattr(event, "anchor", None) is not None
