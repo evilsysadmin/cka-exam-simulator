@@ -27,8 +27,8 @@ class PipeBoundary(unittest.TestCase):
         return peer
 
     def test_preserves_one_private_process_for_multiple_requests(self):
-        peer = self.helper('import json,sys\nfor line in sys.stdin:\n d=json.loads(line);print(json.dumps({"ok":True,"result":d["op"]}),flush=True)\n')
-        self.assertEqual(peer.pending(), "pending")
+        peer = self.helper('import json,sys\nfor line in sys.stdin:\n d=json.loads(line);print(json.dumps({"ok":True,"result":[] if d["op"]=="pending" else d["op"]}),flush=True)\n')
+        self.assertEqual(peer.pending(), [])
         self.assertEqual(peer.start(OWNER, "scale-payment-api"), "start")
         self.assertEqual(peer.status(OWNER, "a" * 32), "status")
 
@@ -60,6 +60,34 @@ class PipeBoundary(unittest.TestCase):
                     peer.pending()
                 self.assertNotIn("private", str(error.exception))
                 self.assertIsNotNone(peer._process.poll())
+
+    def test_malformed_cleanup_successes_poison_the_peer(self):
+        valid = {"ID": "a" * 32, "Namespace": "cka-lab-" + "b" * 32}
+        for operation, result in [
+            ("pending", None), ("pending", {}), ("pending", [valid, valid]),
+            ("pending", [{"ID": "a" * 32, "Namespace": "default"}]),
+            ("finish", {**valid, "ID": "c" * 32}),
+            ("confirm", False), ("confirm", 1),
+        ]:
+            with self.subTest(operation=operation, result=result):
+                reply = json.dumps({"ok": True, "result": result})
+                peer = self.helper("import sys\\nfor line in sys.stdin: print(" + repr(reply) + ",flush=True)\\n")
+                with self.assertRaises(LeaseUnavailable):
+                    if operation == "pending":
+                        peer.pending()
+                    elif operation == "finish":
+                        peer.finish(OWNER, valid["ID"])
+                    else:
+                        peer.confirm_cleanup(valid["ID"], valid["Namespace"])
+                self.assertIsNotNone(peer._process.poll())
+
+    def test_nonfinite_and_deep_json_replies_fail_closed(self):
+        for value in ["NaN", "[" * 2000 + "0" + "]" * 2000]:
+            reply = '{"ok":true,"result":' + value + '}'
+            peer = self.helper("import sys\\nfor line in sys.stdin: print(" + repr(reply) + ",flush=True)\\n")
+            with self.assertRaises(LeaseUnavailable):
+                peer.pending()
+            self.assertIsNotNone(peer._process.poll())
 
     def test_journal_failure_poisoned_process_cannot_serve_again(self):
         peer = self.helper('import sys\nfor line in sys.stdin:print(\'{"ok":false,"error":"journal-unavailable"}\',flush=True)\n')

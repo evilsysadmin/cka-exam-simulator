@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import selectors
 import signal
 import subprocess
@@ -34,6 +35,35 @@ def _unique(pairs):
             raise ValueError("Duplicate reply field")
         value[key] = item
     return value
+
+
+def _reject_constant(_value):
+    raise ValueError("Nonfinite reply number")
+
+
+def _cleanup_result(value):
+    """Match the Go Cleanup wire contract before touching the cluster."""
+    if (type(value) is not dict or set(value) != {"ID", "Namespace"}
+            or type(value["ID"]) is not str
+            or not re.fullmatch(r"[a-f0-9]{32}", value["ID"])
+            or type(value["Namespace"]) is not str
+            or not re.fullmatch(r"cka-lab-[a-f0-9]{32}", value["Namespace"])):
+        raise LeaseUnavailable()
+    return value
+
+
+def _check_result(operation, fields, result):
+    if operation == "confirm" and result is not True:
+        raise LeaseUnavailable()
+    if operation == "finish" and _cleanup_result(result)["ID"] != fields["id"]:
+        raise LeaseUnavailable()
+    if operation == "pending":
+        # The private Go helper owns a capacity-one journal.
+        if type(result) is not list or len(result) > 1:
+            raise LeaseUnavailable()
+        for item in result:
+            _cleanup_result(item)
+    return result
 
 
 class LeaseProcess:
@@ -106,13 +136,13 @@ class LeaseProcess:
                         raise LeaseUnavailable()
             if not reply.endswith(b"\n") or reply.count(b"\n") != 1:
                 raise LeaseUnavailable()
-            result = json.loads(reply, object_pairs_hook=_unique)
+            result = json.loads(reply, object_pairs_hook=_unique, parse_constant=_reject_constant)
             if type(result) is not dict or type(result.get("ok")) is not bool:
                 raise LeaseUnavailable()
             if result["ok"]:
                 if set(result) != {"ok", "result"}:
                     raise LeaseUnavailable()
-                return result["result"]
+                return _check_result(operation, fields, result["result"])
             if (set(result) != {"ok", "error"} or result["error"] not in
                     {"denied", "conflict", "capacity", "invalid", "journal-unavailable"}):
                 raise LeaseUnavailable()
@@ -121,7 +151,7 @@ class LeaseProcess:
             raise LeaseRejected(result["error"])
         except LeaseRejected:
             raise
-        except (OSError, ValueError, TypeError, LeaseUnavailable):
+        except (OSError, ValueError, TypeError, RecursionError, LeaseUnavailable):
             self._stop()
             raise LeaseUnavailable() from None
         finally:
