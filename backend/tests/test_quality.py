@@ -1,8 +1,10 @@
 """Offline audits are deterministic, fail closed and never publish candidates."""
 import json
+from hashlib import sha256
 
 import pytest
 
+from cka_sim import catalog
 from cka_sim.catalog import load_bank, save_generated
 from cka_sim.models import Scenario
 from cka_sim.quality import MAX_BATCH_FILES, audit_proposals
@@ -121,3 +123,20 @@ def test_different_scenario_type_does_not_reject_same_story(tmp_path):
     save_generated(a, directory)
     save_generated(b, directory)
     assert audit_proposals(directory)["passed"] is True
+
+
+def test_audit_hash_is_bound_to_the_validated_snapshot(monkeypatch, tmp_path):
+    directory = tmp_path / "generated"
+    path = save_generated(proposed(), directory)
+    original = path.read_bytes()
+    check = catalog._check_curated_collisions
+
+    def edit_after_parse(scenario):
+        check(scenario)
+        path.write_bytes(original + b"\n# changed after parsing\n")
+
+    monkeypatch.setattr(catalog, "_check_curated_collisions", edit_after_parse)
+    row = audit_proposals(directory)["entries"][0]
+    assert row["status"] == "accepted"
+    assert row["sha256"] == sha256(original).hexdigest()
+    assert row["sha256"] != sha256(path.read_bytes()).hexdigest()

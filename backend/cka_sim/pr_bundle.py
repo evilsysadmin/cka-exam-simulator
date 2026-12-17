@@ -6,7 +6,7 @@ import json
 from hashlib import sha256
 from pathlib import Path
 
-from .catalog import PROPOSALS, load_proposal
+from .catalog import PROPOSALS, load_proposal_with_digest
 from .review import review_queue
 from .review_drafts import DRAFTS, _REVIEWER, _SHA256, _SLUG
 from .verification import REPORT
@@ -51,13 +51,11 @@ def prepare_pr_bundle(*, slug: str, directory: Path = PROPOSALS,
     source = directory / (slug + ".yaml")
     if source.is_symlink() or not source.is_file():
         raise ValueError("Proposal is not a regular file")
-    if sha256(source.read_bytes()).hexdigest() != digest:
+    scenario, source_digest = load_proposal_with_digest(source)
+    if source_digest != digest:
         raise ValueError("Proposal changed since review")
-    scenario = load_proposal(source)
     if scenario.slug != slug or packet["scenario"] != scenario.model_dump(mode="json"):
         raise ValueError("Review packet does not match the verified proposal")
-    if sha256(source.read_bytes()).hexdigest() != digest:
-        raise ValueError("Proposal changed while exporting")
 
     if exports.is_symlink() or exports.parent.is_symlink():
         raise ValueError("Export directory cannot be a symlink")
