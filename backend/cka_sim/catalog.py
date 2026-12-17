@@ -1,6 +1,7 @@
 """Curated JSON bank and quarantined YAML proposals from untrusted LLMs."""
 import json
 import os
+from hashlib import sha256
 from pathlib import Path
 
 import yaml
@@ -68,13 +69,17 @@ def _check_curated_collisions(s: Scenario) -> None:
             raise ValueError("Proposal collides with a curated slug or namespace")
 
 
-def load_proposal(path: Path) -> Scenario:
-    """Parse data only; no commands, YAML objects, or candidate publication."""
-    if path.suffix != ".yaml" or path.is_symlink():
+def load_proposal_with_digest(path: Path) -> tuple[Scenario, str]:
+    """Validate and hash the same bounded byte snapshot of a proposal."""
+    if path.suffix != ".yaml" or path.is_symlink() or not path.is_file():
         raise ValueError("Proposal must be a regular .yaml file (not a symlink)")
     if path.stat().st_size > MAX_PROPOSAL_BYTES:
         raise ValueError("YAML proposal exceeds size limit")
-    raw = path.read_text(encoding="utf-8")
+    with path.open("rb") as stream:
+        snapshot = stream.read(MAX_PROPOSAL_BYTES + 1)
+    if len(snapshot) > MAX_PROPOSAL_BYTES:
+        raise ValueError("YAML proposal exceeds size limit")
+    raw = snapshot.decode("utf-8")
     try:
         if any(isinstance(event, AliasEvent) or getattr(event, "anchor", None) is not None
                for event in yaml.parse(raw)):
@@ -86,6 +91,12 @@ def load_proposal(path: Path) -> Scenario:
     if path.stem != scenario.slug:
         raise ValueError("YAML filename must match proposal slug")
     _check_curated_collisions(scenario)
+    return scenario, sha256(snapshot).hexdigest()
+
+
+def load_proposal(path: Path) -> Scenario:
+    """Parse data only; no commands, YAML objects, or candidate publication."""
+    scenario, _ = load_proposal_with_digest(path)
     return scenario
 
 

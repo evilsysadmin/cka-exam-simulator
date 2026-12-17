@@ -10,7 +10,7 @@ from pathlib import Path
 import tempfile
 from typing import Callable
 
-from .catalog import PROPOSALS, load_proposal
+from .catalog import PROPOSALS, load_proposal_with_digest
 from .models import Scenario
 from .quality import audit_proposals
 
@@ -66,8 +66,8 @@ def verify_batch(*, smoke: Callable[[Scenario], None], directory: Path = PROPOSA
             # Re-read and revalidate to detect stale/modified inputs after the audit.
             if path.is_symlink() or not path.is_file():
                 raise ValueError("Input changed")
-            scenario = load_proposal(path)
-            if sha256(path.read_bytes()).hexdigest() != row["sha256"]:
+            scenario, digest = load_proposal_with_digest(path)
+            if digest != row["sha256"]:
                 raise ValueError("Input changed")
             smoke(scenario)
             # A modified file must not retain a successful verification attestation.

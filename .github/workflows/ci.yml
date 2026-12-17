@@ -226,12 +226,12 @@ jobs:
       - name: Install Go toolchain for dedicated kind read-only observer
         uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: go/go.mod
       - name: Verify patched Go toolchain
         env:
           GOTOOLCHAIN: local
-        run: test "$(go env GOVERSION)" = go1.27.4
+        run: test "$(go env GOVERSION)" = go1.27.5
       - name: Compile Go read-only observer and prove live-kind parity
         run: |
           set -euo pipefail

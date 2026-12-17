@@ -9,7 +9,7 @@ import re
 from hashlib import sha256
 from pathlib import Path
 
-from .catalog import PROPOSALS, load_proposal
+from .catalog import PROPOSALS, load_proposal_with_digest
 from .review import review_queue
 from .verification import REPORT
 
@@ -40,11 +40,8 @@ def prepare_review_draft(*, slug: str, approved_sha256: str, reviewed_by: str,
     source = directory / (slug + ".yaml")
     if source.is_symlink() or not source.is_file():
         raise ValueError("Proposal is not a regular file")
-    raw = source.read_bytes()
-    if sha256(raw).hexdigest() != approved_sha256:
-        raise ValueError("Proposal changed")
-    scenario = load_proposal(source)
-    if scenario.slug != slug or sha256(source.read_bytes()).hexdigest() != approved_sha256:
+    scenario, digest = load_proposal_with_digest(source)
+    if scenario.slug != slug or digest != approved_sha256:
         raise ValueError("Proposal changed during review")
 
     # This is intentionally NOT a curated scenario JSON object.

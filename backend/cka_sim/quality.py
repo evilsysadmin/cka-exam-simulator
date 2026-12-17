@@ -3,7 +3,6 @@
 This is not a Kubernetes smoke test and NEVER authorizes publication.
 Output deliberately excludes model-generated story/title and raw parser errors.
 """
-from hashlib import sha256
 import re
 import unicodedata
 from pathlib import Path
@@ -11,7 +10,7 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
-from .catalog import PROPOSALS, load_bank, load_proposal
+from .catalog import PROPOSALS, load_bank, load_proposal_with_digest
 
 MAX_BATCH_FILES = 200
 
@@ -43,7 +42,7 @@ def audit_proposals(directory: Path = PROPOSALS) -> dict:
             entry.update(status="rejected", reason="unsupported-file")
         else:
             try:
-                candidate = load_proposal(path)
+                candidate, digest = load_proposal_with_digest(path)
             except ValueError as exc:
                 # No untrusted payload or path/error string may enter machine-readable output.
                 reason = ("curated-collision" if "collides with a curated" in str(exc)
@@ -58,7 +57,7 @@ def audit_proposals(directory: Path = PROPOSALS) -> dict:
                                  duplicate_of=known[fingerprint])
                 else:
                     entry.update(status="accepted", scenario_type=candidate.scenario_type,
-                                 sha256=sha256(path.read_bytes()).hexdigest())
+                                 sha256=digest)
                     known[fingerprint] = candidate.slug
         rows.append(entry)
 
