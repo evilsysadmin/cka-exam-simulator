@@ -40,13 +40,21 @@ MAX_PROPOSAL_BYTES = 16_384
 
 def load_bank(directory: Path = BANK) -> dict[str, Scenario]:
     scenarios: dict[str, Scenario] = {}
-    for path in sorted(directory.glob("*.json")):
+    namespaces: set[str] = set()
+    for path in sorted(directory.iterdir()):
+        if path.suffix != ".json":
+            continue
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Curated entry must be a regular JSON file")
         s = Scenario.model_validate_json(path.read_text(encoding="utf-8"))
         if path.stem != s.slug:
             raise ValueError(f"File name and slug differ: {path.name}")
-        if s.slug in scenarios:
-            raise ValueError(f"Repeated slug: {s.slug}")
+        if s.slug in scenarios or s.namespace in namespaces:
+            raise ValueError("Duplicate curated slug or namespace")
         scenarios[s.slug] = s
+        namespaces.add(s.namespace)
+    if not scenarios:
+        raise ValueError("Curated scenario bank is empty")
     return scenarios
 
 

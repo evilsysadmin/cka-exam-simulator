@@ -35,6 +35,7 @@ def audit_proposals(directory: Path = PROPOSALS) -> dict:
                 "rejected": len(paths), "error": "too-many-proposals", "entries": []}
 
     known = {_story_fingerprint(s): s.slug for s in load_bank().values()}
+    namespaces: set[str] = set()
     rows = []
     for path in paths:
         entry = {"file": path.name}
@@ -52,13 +53,16 @@ def audit_proposals(directory: Path = PROPOSALS) -> dict:
                 entry.update(status="rejected", reason="invalid-schema-or-policy")
             else:
                 fingerprint = _story_fingerprint(candidate)
-                if fingerprint in known:
+                if candidate.namespace in namespaces:
+                    entry.update(status="rejected", reason="duplicate-namespace")
+                elif fingerprint in known:
                     entry.update(status="rejected", reason="duplicate-narrative",
                                  duplicate_of=known[fingerprint])
                 else:
                     entry.update(status="accepted", scenario_type=candidate.scenario_type,
                                  sha256=digest)
                     known[fingerprint] = candidate.slug
+                    namespaces.add(candidate.namespace)
         rows.append(entry)
 
     accepted = sum(entry["status"] == "accepted" for entry in rows)
