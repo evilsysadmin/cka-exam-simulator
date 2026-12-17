@@ -3,10 +3,9 @@
 Never writes into the tracked curated scenario bank, runs git, or publishes.
 """
 import json
-from hashlib import sha256
 from pathlib import Path
 
-from .catalog import PROPOSALS, load_proposal_with_digest
+from .catalog import PROPOSALS, load_proposal_with_digest, proposal_digest
 from .review import review_queue
 from .review_drafts import DRAFTS, _REVIEWER, _SHA256, _SLUG
 from .verification import REPORT
@@ -79,7 +78,7 @@ def prepare_pr_bundle(*, slug: str, directory: Path = PROPOSALS,
             "Run validate-bank and the real Kubernetes lab-smoke for the slug.\n"
             "Open a Git PR and require all CI checks and human review.\n",
             encoding="utf-8")
-        if source.is_symlink() or sha256(source.read_bytes()).hexdigest() != digest:
+        if proposal_digest(source) != digest:
             raise ValueError("Proposal changed during export")
     except BaseException:
         for path in (folder / (slug + ".json"), folder / "PR_REVIEW.txt"):

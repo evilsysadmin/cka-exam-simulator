@@ -6,7 +6,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from cka_sim.catalog import load_bank, load_proposal, save_generated
+from cka_sim.catalog import MAX_PROPOSAL_BYTES, load_bank, load_proposal, proposal_digest, save_generated
 from cka_sim.grading import grade_state
 from cka_sim.models import Scenario
 from cka_sim.ollama import GenerationError, generate
@@ -244,3 +244,20 @@ def test_ollama_network_failure_does_not_publish():
         raise httpx.ConnectError("disconnected")
     with pytest.raises(GenerationError):
         generate(model="test", transport=httpx.MockTransport(fail))
+
+
+def test_proposal_digest_rejects_oversized_and_nonregular_inputs(tmp_path):
+    path = tmp_path / "proposal.yaml"
+    path.write_bytes(b"x" * (MAX_PROPOSAL_BYTES + 1))
+    with pytest.raises(ValueError, match="size"):
+        proposal_digest(path)
+    path.unlink()
+    path.mkdir()
+    with pytest.raises(ValueError, match="regular"):
+        proposal_digest(path)
+    path.rmdir()
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"private")
+    path.symlink_to(outside)
+    with pytest.raises(ValueError, match="symlink"):
+        proposal_digest(path)

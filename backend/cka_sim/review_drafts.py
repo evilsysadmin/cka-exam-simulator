@@ -6,10 +6,9 @@ operator workspace. A separate reviewed Git PR is required for publication.
 import json
 import os
 import re
-from hashlib import sha256
 from pathlib import Path
 
-from .catalog import PROPOSALS, load_proposal_with_digest
+from .catalog import PROPOSALS, load_proposal_with_digest, proposal_digest
 from .review import review_queue
 from .verification import REPORT
 
@@ -62,7 +61,7 @@ def prepare_review_draft(*, slug: str, approved_sha256: str, reviewed_by: str,
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(packet, stream, indent=2, ensure_ascii=False)
             stream.write("\n")
-        if source.is_symlink() or sha256(source.read_bytes()).hexdigest() != approved_sha256:
+        if proposal_digest(source) != approved_sha256:
             raise ValueError("Proposal changed while writing the draft")
     except BaseException:
         target.unlink(missing_ok=True)
