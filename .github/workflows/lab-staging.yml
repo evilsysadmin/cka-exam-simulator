@@ -38,10 +38,10 @@ jobs:
           python -m pip install pip-audit
           python -m pip_audit --strict -r deploy/lab-requirements.txt
       - name: Build the independent lab image
-        run: docker build -f deploy/Dockerfile.lab --build-arg SOURCE_SHA="$GITHUB_SHA" -t cka-lab-ci .
+        run: docker build -f deploy/Dockerfile.lab --target lab --build-arg SOURCE_SHA="$GITHUB_SHA" -t cka-lab-ci .
       - name: Prove developer and inference modules are absent
         run: |
-          docker run --rm --read-only --network none --entrypoint python cka-lab-ci -c "import importlib.util; from cka_sim.lab_api import create_lab_app; from cka_sim.catalog import load_bank; assert len(load_bank())==3; assert all(importlib.util.find_spec('cka_sim.'+n) is None for n in ['api','kube','factory','session','providers','__main__']); print('CKA_LAB_IMAGE_ISOLATION_OK')"
+          docker run --rm --read-only --network none --entrypoint python cka-lab-ci -c "import importlib.util; from cka_sim.lab_api import create_lab_app; from cka_sim.catalog import load_bank; assert len(load_bank())==3; assert all(importlib.util.find_spec('cka_sim.'+n) is None for n in ['api','kube','factory','session','providers','ollama','workers_ai','generation_contract','local_api','__main__']); print('CKA_LAB_IMAGE_ISOLATION_OK')"
           docker run --rm --read-only --network none --entrypoint kubectl cka-lab-ci version --client
       - name: Prove real nano with the actual readonly image and no capabilities
         run: python scripts/check_nano_image.py

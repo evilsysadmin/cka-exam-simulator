@@ -5,7 +5,8 @@ services:
     image: cka-local-app:${CKA_LOCAL_BUILD:?Use make up}
     build:
       context: .
-      dockerfile: deploy/Dockerfile.local
+      dockerfile: deploy/Dockerfile.lab
+      target: local
       args:
         SOURCE_SHA: ${CKA_LOCAL_BUILD:?Use make up}
     user: "${CKA_LOCAL_UID:?Use make up}:${CKA_LOCAL_GID:?Use make up}"
